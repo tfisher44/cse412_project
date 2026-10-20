@@ -1,6 +1,3 @@
--- Put the FAOSTAT QCL CSV in Production_Crops_Livestock_E_All_Data_(Normalized)/ before running.
--- Run from the repo folder: psql cropdb -f crop_country.sql
-
 CREATE TABLE faostat_records_staging (
   area_code      INTEGER,
   area_code_m49  TEXT,
