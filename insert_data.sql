@@ -17,7 +17,7 @@ CREATE TABLE faostat_records_staging (
 
 -- NOTE: you need to add your file path before the csv file
 COPY faostat_records_staging (area_code, area_code_m49, area, item_code, item, element_code, element, year_code, year, unit, value, flag, notes)
-FROM 'FAOSTAT_LandUse_All_Data_Normalized.csv'
+FROM 'data/FAOSTAT_LandUse_All_Data_Normalized.csv'
 WITH (FORMAT csv, HEADER true);
 
 INSERT INTO country (country_code, country_name)
@@ -110,7 +110,7 @@ CREATE TABLE ftw_staging (
 
 -- NOTE: you need to add your file path before the csv file
 COPY ftw_staging (country_iso2, year, area, confidence_score, m49_code)
-FROM 'ftw_yearly_data_temp.csv'
+FROM 'data/ftw_yearly_data_temp.csv'
 WITH (FORMAT csv, HEADER true);
 
 -- insert staging data into ftw_cropland table, converting m49_code to faostat country code
