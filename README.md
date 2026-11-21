@@ -3,6 +3,7 @@
 
 ### Project Structure
 CSE 412 - Phase 3/
+│
 ├── app/                 
 │   ├── agent.py                 
 │   ├── chat_interface.py       
