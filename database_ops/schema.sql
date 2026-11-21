@@ -8,9 +8,10 @@ CREATE TABLE crop (
     crop_name TEXT NOT NULL,
     PRIMARY KEY (crop_code)
 );
+-- DROP TABLE ftw_cropland;
 CREATE TABLE ftw_cropland (
 	country_code INTEGER,
-	year INTEGER,
+    year INTEGER,
 	area DECIMAL NOT NULL,
 	confidence_score DECIMAL,
 	PRIMARY KEY (country_code, year),
