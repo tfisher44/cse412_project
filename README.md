@@ -2,6 +2,7 @@
 
 
 ### Project Structure
+```text
 CSE 412 - Phase 3/
 │
 ├── app/                 
@@ -15,4 +16,5 @@ CSE 412 - Phase 3/
 │   └── sql_queries.sql     
 │       
 ├── .gitignore                     
-└── README.md                   # Main project documentation
+└── README.md                   
+```
