@@ -2,6 +2,7 @@
 
 
 ### Project Structure
+```text
 CSE 412 - Phase 3/
 │
 ├── app/                 
@@ -16,3 +17,4 @@ CSE 412 - Phase 3/
 │       
 ├── .gitignore                     
 └── README.md                 
+```
