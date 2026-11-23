@@ -1,4 +1,8 @@
 .env.local
-.venv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
 
 data/Production_Crops_Livestock_E_All_Data_(Normalized).csv
