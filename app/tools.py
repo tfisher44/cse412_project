@@ -129,7 +129,7 @@ def execute_sql(query):
 # get_database_schema()
 def get_database_schema():
     """
-    Retrieve column information, primary keys, and
+    Retrieves column information, primary keys, and
     foreign keys for the main agricultural tables.
     """
 
@@ -171,7 +171,6 @@ def get_database_schema():
             "is_nullable": row["is_nullable"]
         })
 
-    # Retrieves primary keys
     primary_key_query = """
         SELECT
             tc.table_name,
@@ -198,7 +197,6 @@ def get_database_schema():
                 row["column_name"]
             )
 
-    # Retrieve foreign key relationships if needed
     foreign_key_query = """
         SELECT
             tc.table_name,
@@ -244,7 +242,7 @@ def get_database_schema():
 # visualize_result(result)
 def visualize_result(result):  # generates charts from SQL query results
     """
-    Generate a visualization based on SQL query results.
+    Generates a visualization based on SQL query results.
     Returns a Plotly figure or None.
     """
 
@@ -259,7 +257,7 @@ def visualize_result(result):  # generates charts from SQL query results
     if len(df) < 2:
         return None
 
-    # Convert PostgreSQL numeric values
+    # Converts PostgreSQL into numeric values
     for column in df.columns:
         converted = pd.to_numeric(
             df[column], errors="coerce"
@@ -272,7 +270,7 @@ def visualize_result(result):  # generates charts from SQL query results
         ):
             df[column] = converted
 
-    # Identify numeric measurement columns
+    # Identifies numeric measurement columns
     numeric_columns = [
         column
         for column in df.select_dtypes(include="number").columns
@@ -284,7 +282,7 @@ def visualize_result(result):  # generates charts from SQL query results
     if not numeric_columns:
         return None
 
-    # Line chart for trends over time
+    # Line charts for trends over time
     if "year" in df.columns:
         if df["year"].duplicated().any():
             return None
@@ -299,7 +297,7 @@ def visualize_result(result):  # generates charts from SQL query results
             title="Results Over Time"
         )
 
-    # Identify categorical columns
+    # Identifies categorical columns
     categorical_columns = [
         column
         for column in df.select_dtypes(
