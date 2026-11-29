@@ -22,8 +22,10 @@ CSE 412 - Phase 3/
 │   ├── schema.sql      
 │   └── sql_queries.sql     
 │       
-├── .gitignore                     
-└── README.md                 
+├── .env.example   
+├── .gitignore   
+├── README.md                    
+└── requirements.txt                
 ```
 
 ### Prerequisites
