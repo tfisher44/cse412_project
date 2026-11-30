@@ -8,6 +8,8 @@ from psycopg2.extras import RealDictCursor
 
 load_dotenv(".env.local")
 
+MAX_ROWS = 200  # NEW: cap rows sent back to the LLM
+
 # handles database integration
 def get_db_connection():
     """Create and return a PostgreSQL database connection."""
@@ -78,7 +80,8 @@ def execute_sql(query):
     Execute one read-only SQL query.
 
     Returns:
-        A dictionary containing columns, rows, and row count.
+        A dictionary containing columns, rows, row count, and whether
+        the rows were truncated to MAX_ROWS.
     """
 
     validated_query = validate_read_only_query(query)
@@ -96,10 +99,10 @@ def execute_sql(query):
             )
             cursor.execute(validated_query)
 
-            rows = [
-                dict(row)
-                for row in cursor.fetchall()
-            ]
+            # CHANGED: fetchmany instead of fetchall so huge results
+            # can't flood the LLM context
+            fetched = cursor.fetchmany(MAX_ROWS + 1)
+            rows = [dict(row) for row in fetched[:MAX_ROWS]]
 
             columns = [
                 description.name
@@ -112,6 +115,7 @@ def execute_sql(query):
             "columns": columns,
             "rows": rows,
             "row_count": len(rows),
+            "truncated": len(fetched) > MAX_ROWS,
         }
 
     except Exception:
@@ -125,4 +129,67 @@ def execute_sql(query):
             connection.close()
 
 
-# get_database_schema()
+# NEW: tells the LLM what tables/columns exist
+def get_database_schema():
+    """
+    Return the public schema: tables, columns with types, and
+    primary/foreign key constraints.
+    """
+
+    connection = None
+
+    try:
+        connection = get_db_connection()
+        connection.set_session(readonly=True, autocommit=False)
+
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT table_name, column_name, data_type
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                ORDER BY table_name, ordinal_position
+            """)
+            tables = {}
+            for table, column, data_type in cursor.fetchall():
+                tables.setdefault(table, []).append(f"{column} {data_type}")
+
+            cursor.execute("""
+                SELECT conrelid::regclass::text, pg_get_constraintdef(oid)
+                FROM pg_constraint
+                WHERE contype IN ('p', 'f')
+                  AND connamespace = 'public'::regnamespace
+            """)
+            constraints = [f"{t}: {d}" for t, d in cursor.fetchall()]
+
+        connection.commit()
+        return {"tables": tables, "constraints": constraints}
+
+    except Exception:
+        if connection is not None:
+            connection.rollback()
+        raise
+
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+# NEW: validates a chart request against a result set (Streamlit draws it)
+def build_chart_spec(rows, chart_type, x_column, y_column, title):
+    """Return a chart spec for the UI, or raise ValueError if invalid."""
+
+    if not rows:
+        raise ValueError("No query result to chart. Run execute_sql first.")
+    if chart_type not in ("line", "bar"):
+        raise ValueError("chart_type must be 'line' or 'bar'.")
+    columns = list(rows[0].keys())
+    if x_column not in columns or y_column not in columns:
+        raise ValueError(f"x_column and y_column must be among {columns}")
+
+    return {
+        "chart_type": chart_type,
+        "x": x_column,
+        "y": y_column,
+        "title": title,
+        "data": rows,
+    }
