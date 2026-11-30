@@ -1,4 +1,4 @@
-"""Gemini integration: chat session + automatic function calling over tools.py."""
+"""Gemini integration: chat session + automatic function calling over app/tools.py."""
 import datetime
 import decimal
 import os
@@ -36,9 +36,11 @@ Facts:
 Rules:
 - Call get_database_schema if you are unsure of a column. Only SELECT queries are permitted; you cannot modify data.
 - If a query errors, read the error, fix the query, and retry.
-- If a name returns no rows, try ILIKE with wildcards to find the right spelling.
-- Use visualize_result for trends over time or rankings, after running the query.
-- Report numbers faithfully from query results; never invent data. State units. Mention when results are empty or truncated.
+- If a name returns no rows, try ILIKE with wildcards to find the right spelling. If a query returns no rows, say so clearly.
+- visualize_result takes no arguments: it charts your most recent execute_sql result. Use it for trends over
+  time or rankings. For a good chart, select only the columns to plot: 'year' plus ONE numeric measure for a
+  trend, or ONE name column plus ONE numeric measure for a comparison. Year or name values must be unique.
+- Report numbers faithfully from query results; never invent data. State units. Mention when results are truncated.
 """
 
 
@@ -55,15 +57,15 @@ class GeminiAgent:
         api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise RuntimeError(
-                "Missing GEMINI_API_KEY. Copy .env.local.example to .env.local and fill it in."
+                "Missing GEMINI_API_KEY. Copy .env.example to .env.local and fill it in."
             )
 
         self.client = genai.Client(
             api_key=api_key, http_options=types.HttpOptions(timeout=60_000)
         )
-        self._last_rows: list[dict] = []
+        self._last_result: dict | None = None
         self._queries: list[str] = []
-        self._charts: list[dict] = []
+        self._figures: list = []
 
         self.chat = self.client.chats.create(
             model=GEMINI_MODEL,
@@ -81,7 +83,7 @@ class GeminiAgent:
         """Wrap tools.py functions so errors go back to the model and state stays per-agent."""
 
         def get_database_schema() -> dict:
-            """Get the database schema: tables, columns, types, and key constraints."""
+            """Get the database schema: tables, columns, types, primary keys and foreign keys."""
             try:
                 return tools.get_database_schema()
             except Exception as e:
@@ -98,34 +100,37 @@ class GeminiAgent:
             except Exception as e:
                 return {"error": str(e)}  # model reads this and fixes its query
             rows = [{k: _jsonable(v) for k, v in r.items()} for r in result["rows"]]
-            self._last_rows = rows
+            self._last_result = {**result, "rows": rows}
             self._queries.append(query.strip())
-            return {**result, "rows": rows}
+            return self._last_result
 
-        def visualize_result(chart_type: str, x_column: str, y_column: str, title: str) -> dict:
-            """Chart the result of the most recent execute_sql call.
+        def visualize_result() -> dict:
+            """Create a chart from the most recent execute_sql result (no arguments).
 
-            Args:
-                chart_type: 'line' (trends over time) or 'bar' (category comparison).
-                x_column: Column from the last query for the x-axis.
-                y_column: Numeric column from the last query for the y-axis.
-                title: Short chart title.
+            Works for trends over time (a unique 'year' column plus a numeric column) and for
+            comparisons (a unique name column plus a numeric column). Call it right after execute_sql.
             """
+            if not self._last_result:
+                return {"error": "No query result to chart. Call execute_sql first."}
             try:
-                self._charts.append(
-                    tools.build_chart_spec(self._last_rows, chart_type, x_column, y_column, title)
-                )
-            except ValueError as e:
+                figure = tools.visualize_result(self._last_result)
+            except Exception as e:
                 return {"error": str(e)}
+            if figure is None:
+                return {
+                    "status": "No chart could be made (needs 2+ rows, a numeric column, and unique "
+                    "year or name values). Explain the results in text instead."
+                }
+            self._figures.append(figure)
             return {"status": "Chart will be displayed to the user."}
 
         return [get_database_schema, execute_sql, visualize_result]
 
     def ask(self, question: str) -> dict:
-        """Send a question. Returns {"text", "charts", "queries", "error"}."""
+        """Send a question. Returns {"text", "figures", "queries", "error"}."""
         error = None
         for attempt in range(1, 4):  # up to 3 tries on temporary Gemini errors
-            self._queries, self._charts = [], []
+            self._queries, self._figures, self._last_result = [], [], None
             try:
                 response = self.chat.send_message(question)
                 text = response.text or "I couldn't produce an answer. Try rephrasing the question."
@@ -146,7 +151,7 @@ class GeminiAgent:
                 error = f"{type(e).__name__}: {e}"
                 text = "Could not reach Gemini (timeout or network issue). Please try again."
                 break
-        return {"text": text, "charts": self._charts, "queries": self._queries, "error": error}
+        return {"text": text, "figures": self._figures, "queries": self._queries, "error": error}
 
 
 if __name__ == "__main__":  # smoke test: python app/agent.py
@@ -155,5 +160,7 @@ if __name__ == "__main__":  # smoke test: python app/agent.py
         out = agent.ask(question)
         print("\nSQL:", *out["queries"], sep="\n  ")
         print("\n" + out["text"])
+        if out["figures"]:
+            print(f"[{len(out['figures'])} chart(s) generated - view them in the Streamlit app]")
         if out["error"]:
             print("DEBUG:", out["error"])

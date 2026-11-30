@@ -1,4 +1,3 @@
-import pandas as pd
 import streamlit as st
 
 try:
@@ -33,13 +32,8 @@ if "messages" not in st.session_state:
 
 def render_extras(message):
     """Charts and SQL attached to an assistant message."""
-    for chart in message.get("charts", []):
-        df = pd.DataFrame(chart["data"]).set_index(chart["x"])[[chart["y"]]]
-        st.subheader(chart["title"])
-        if chart["chart_type"] == "line":
-            st.line_chart(df)
-        else:
-            st.bar_chart(df)
+    for i, figure in enumerate(message.get("figures", [])):
+        st.plotly_chart(figure, use_container_width=True, key=f"fig-{id(message)}-{i}")
     if message.get("queries"):
         with st.expander("SQL used"):
             for q in message["queries"]:
@@ -67,7 +61,7 @@ if prompt := st.chat_input("Ask about cropland, land use, yield, or the FAOSTAT 
         assistant_message = {
             "role": "assistant",
             "content": out["text"],
-            "charts": out["charts"],
+            "figures": out["figures"],
             "queries": out["queries"],
         }
         st.markdown(assistant_message["content"])
