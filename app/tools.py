@@ -9,6 +9,8 @@ import plotly.express as px
 
 load_dotenv(".env.local")
 
+MAX_ROWS = 200  # NEW: cap rows sent back to the LLM
+
 # handles database integration
 def get_db_connection():
     """Create and return a PostgreSQL database connection."""
@@ -79,7 +81,8 @@ def execute_sql(query):
     Execute one read-only SQL query.
 
     Returns:
-        A dictionary containing columns, rows, and row count.
+        A dictionary containing columns, rows, row count, and whether
+        the rows were truncated to MAX_ROWS.
     """
 
     validated_query = validate_read_only_query(query)
@@ -97,10 +100,10 @@ def execute_sql(query):
             )
             cursor.execute(validated_query)
 
-            rows = [
-                dict(row)
-                for row in cursor.fetchall()
-            ]
+            # CHANGED: fetchmany instead of fetchall so huge results
+            # can't flood the LLM context
+            fetched = cursor.fetchmany(MAX_ROWS + 1)
+            rows = [dict(row) for row in fetched[:MAX_ROWS]]
 
             columns = [
                 description.name
@@ -113,6 +116,7 @@ def execute_sql(query):
             "columns": columns,
             "rows": rows,
             "row_count": len(rows),
+            "truncated": len(fetched) > MAX_ROWS,
         }
 
     except Exception:
